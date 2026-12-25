@@ -55,7 +55,11 @@ function drawStudents(){
 $("#q").oninput=drawStudents;
 
 async function shrink(file){
-  const img=await createImageBitmap(file), k=Math.min(1,640/img.width), c=document.createElement("canvas");
+  const src=URL.createObjectURL(file), img=new Image(); img.src=src;
+  try { await img.decode(); }
+  catch { throw Error(`This image cannot be read (${file.name}, ${file.type||"unknown type"}, ${Math.round(file.size/1024)} KB). Try a screenshot of it, or save without an image.`); }
+  finally { setTimeout(()=>URL.revokeObjectURL(src),1000); }
+  const k=Math.min(1,640/img.width), c=document.createElement("canvas");
   c.width=img.width*k; c.height=img.height*k; c.getContext("2d").drawImage(img,0,0,c.width,c.height);
   const url=c.toDataURL("image/jpeg",.7); if(url.length>400000) throw Error("Choose a smaller image."); return url;
 }
