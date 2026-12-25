@@ -1,14 +1,16 @@
 import { firebaseConfig } from "./firebase-config.js";
+import { initAuth } from "./auth.js";
 const $ = s => document.querySelector(s);
 
 const h = new Date().getHours();
 $("#greet").textContent = h>=5&&h<12 ? "Good Morning" : h>=12&&h<17 ? "Good Afternoon" : h>=17&&h<21 ? "Good Evening" : "Good Night";
 
 const pages = { learning:["My Learning","Your enrolled batches will appear here."], tests:["Tests","Published tests will appear here."],
-  downloads:["Downloads","Your study materials will appear here."], profile:["Profile","Sign-in and profile editing come next."],
+  downloads:["Downloads","Your study materials will appear here."], profile:["Profile",""],
   batch:["Batch","Batch details are not available yet."], notifications:["Notifications","No notifications yet."] };
 function route(){
   const key = location.hash.slice(1).split("-")[0], p = pages[key];
+  $("#profileBox").hidden = key!=="profile";
   $("#home").hidden = !!p; $("#page").hidden = !p; $("#menu").hidden = true;
   if(p){ $("#page h2").textContent=p[0]; $("#page p").textContent=p[1]; }
   document.querySelectorAll("nav a").forEach(a=>a.toggleAttribute("aria-current", a.hash==="#"+(p?key:"home")));
@@ -45,11 +47,12 @@ if(firebaseConfig.projectId) (async()=>{
   const { initializeApp } = await import(v+"app.js");
   const fs = await import(v+"firestore.js"), au = await import(v+"auth.js");
   const app = initializeApp(firebaseConfig);
-  au.onAuthStateChanged(au.getAuth(app), u => { const n=u?.displayName||"Student"; $("#name").textContent=n; $("#me").textContent=n[0].toUpperCase(); });
+  initAuth(app, au, fs);
   fs.onSnapshot(fs.query(fs.collection(fs.getFirestore(app),"banners"), fs.where("published","==",true)), snap => {
     const now=Date.now();
     render(snap.docs.map(d=>d.data())
       .filter(b=>(!millis(b.startAt)||millis(b.startAt)<=now)&&(!millis(b.endAt)||millis(b.endAt)>now))
       .sort((a,b)=>(a.order??0)-(b.order??0)));
   }, e=>console.error("Banners could not load",e));
-})().catch(e=>console.error(e));
+})().catch(e=>{ console.error(e); initAuth(null); });
+else initAuth(null);

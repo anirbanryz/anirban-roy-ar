@@ -1,14 +1,24 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0b1f44">
-<title>Dashboard | ANIRBAN ROY AR</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css"></head><body>
+<title>Dashboard | ANIRBAN ROY AR</title><link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css"></head><body class="wait">
+<section id="auth"><img src="icon.png" alt="" width="84" height="84"><h1>ANIRBAN ROY <em>AR</em></h1>
+<form id="login"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Password<input name="password" type="password" required data-pw autocomplete="current-password"></label><label class="row"><input type="checkbox" class="eye"> Show password</label>
+<label class="row"><input type="checkbox" name="remember" checked> Remember me</label><button type="submit">Log in</button><output></output>
+<button type="button" class="link" id="forgot">Forgot password?</button><button type="button" class="link" data-show="register">Create account</button></form>
+<form id="register" hidden><label>Full name<input name="name" type="text" required autocomplete="name"></label><label>Email<input name="email" type="email" required ></label><label>Mobile number<input name="mobile" type="tel" required maxlength="10"></label><label>Password (8 or more characters)<input name="password" type="password" required data-pw ></label><label>Confirm password<input name="confirm" type="password" required data-pw ></label><label class="row"><input type="checkbox" class="eye"> Show password</label>
+<details><summary>Read the terms and conditions</summary><p>Your account is for your own use. Do not share or copy course material without permission. We store your name, email and mobile number to run your account. To ask for correction or deletion, email anirbanroyx@gmail.com.</p></details>
+<label class="row"><input type="checkbox" required> I accept the terms and conditions</label><button type="submit">Create account</button><output></output><button type="button" class="link" data-show="login">I already have an account</button></form></section>
 <header><img src="icon.png" alt="ANIRBAN ROY AR" width="40" height="40"><b>ANIRBAN ROY <em>AR</em></b>
 <button id="bell" aria-label="Notifications">🔔</button><button id="me" aria-label="Profile menu" aria-expanded="false">S</button>
 <div id="menu" hidden><a href="#profile">My profile</a></div></header>
 <main>
 <section id="home"><h1><span id="greet"></span>, <br><span id="name">Student</span></h1><p>One focused hour today counts.</p>
 <div id="carousel" aria-roledescription="carousel" aria-label="Latest batches"><div id="track"></div></div><div id="dots"></div></section>
-<section id="page" hidden><h2></h2><p></p></section>
+<section id="page" hidden><h2></h2><p></p><div id="profileBox" hidden><p id="email"></p><p id="role" hidden><b>Administrator account</b></p>
+<form id="edit"><label>Full name<input name="name" type="text" required ></label><label>Mobile number<input name="mobile" type="tel" required maxlength="10"></label><button type="submit">Save profile</button><output></output></form>
+<form id="password"><h3>Change password</h3><label>Current password<input name="current" type="password" required data-pw ></label><label>New password<input name="next" type="password" required data-pw ></label><label class="row"><input type="checkbox" class="eye"> Show password</label><button type="submit">Change password</button><output></output></form>
+<button id="logout">Log out</button></div></section>
 </main>
 <nav><a href="#home">Home</a><a href="#learning">My Learning</a><a href="#tests">Tests</a><a href="#downloads">Downloads</a><a href="#profile">Profile</a></nav>
 <script type="module" src="app.js"></script></body></html>
