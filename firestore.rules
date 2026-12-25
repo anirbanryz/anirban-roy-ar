@@ -19,10 +19,38 @@ service cloud.firestore {
       allow read: if resource.data.published == true || isAdmin();
       allow create, update, delete: if isAdmin();
     }
+    function batchDoc(id) { return get(/databases/$(db)/documents/batches/$(id)).data; }
+    function own(id) { return signedIn() && id == request.auth.uid + '_' + request.resource.data.batchId
+      && request.resource.data.uid == request.auth.uid; }
     match /enrollments/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (own(id)
+        && batchDoc(request.resource.data.batchId).published == true
+        && batchDoc(request.resource.data.batchId).access == 'free'
+        && request.resource.data.status == 'active'
+        && request.resource.data.expiresAt <= request.time + duration.value(batchDoc(request.resource.data.batchId).validityDays + 1, 'd'));
+      allow update, delete: if isAdmin();
+    }
+    function validPayment(id) { return own(id)
+      && request.resource.data.status == 'pending'
+      && request.resource.data.utr.matches('^[0-9]{12}$')
+      && request.resource.data.email == request.auth.token.email
+      && batchDoc(request.resource.data.batchId).published == true
+      && batchDoc(request.resource.data.batchId).access == 'paid'
+      && request.resource.data.amount == batchDoc(request.resource.data.batchId).price; }
+    match /payments/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if validPayment(id);
+      allow update: if isAdmin() || (resource.data.status == 'rejected' && validPayment(id));
+      allow delete: if isAdmin();
+    }
+    match /settings/payment {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /banners/{id} {
+      allow read: if resource.data.published == true || isAdmin();
       allow create, update, delete: if isAdmin();
     }
-    match /banners/{id} { allow read: if resource.data.published == true; }
   }
 }

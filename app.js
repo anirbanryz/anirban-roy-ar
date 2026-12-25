@@ -5,19 +5,65 @@ const $ = s => document.querySelector(s);
 const h = new Date().getHours();
 $("#greet").textContent = h>=5&&h<12 ? "Good Morning" : h>=12&&h<17 ? "Good Afternoon" : h>=17&&h<21 ? "Good Evening" : "Good Night";
 
-const pages = { learning:["My Learning","Your enrolled batches will appear here."], tests:["Tests","Published tests will appear here."],
+const pages = { learning:["My Courses",""], tests:["Tests","Published tests will appear here."],
   downloads:["Downloads","Your study materials will appear here."], profile:["Profile",""],
-  batch:["Batch","Batch details are not available yet."], notifications:["Notifications","No notifications yet."] };
+  batch:["Batch",""], notifications:["Notifications","No notifications yet."] };
 function route(){
   const key = location.hash.slice(1).split("-")[0], p = pages[key];
   $("#profileBox").hidden = key!=="profile";
   $("#home").hidden = !!p; $("#page").hidden = !p; $("#menu").hidden = true;
   if(p){ $("#page h2").textContent=p[0]; $("#page p").textContent=p[1]; }
+  show(key);
   document.querySelectorAll("nav a").forEach(a=>a.toggleAttribute("aria-current", a.hash==="#"+(p?key:"home")));
 }
-addEventListener("hashchange",route); route();
+addEventListener("hashchange",route);
 $("#bell").onclick = () => location.hash="notifications";
 $("#me").onclick = () => { $("#menu").hidden=!$("#menu").hidden; $("#me").setAttribute("aria-expanded",!$("#menu").hidden); };
+
+let F, db, user, pay, batches=[], mine=[], payments=[], banners=[];
+const el=(tag,text,parent,cls)=>{ const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
+const pic=(src,parent)=>{ if(src){ const i=el("img",null,parent); i.src=src; i.alt=""; } };
+const active=id=>mine.some(e=>e.batchId===id&&e.status==="active"&&e.expiresAt.toMillis()>Date.now());
+function show(key){
+  const box=$("#content"), id=decodeURIComponent(location.hash.slice(7));
+  if(key==="batch" && box.dataset.id===id && box.contains(document.activeElement) && document.activeElement.tagName==="INPUT") return;
+  box.replaceChildren(); box.dataset.id=key==="batch"?id:"";
+  if(key==="learning"){
+    const list=batches.filter(b=>mine.some(e=>e.batchId===b.id));
+    if(!list.length) el("p","You have not joined a batch yet. Open a batch from Home.",box);
+    list.forEach(b=>{ const a=el("a",null,box,"card"); a.href="#batch-"+b.id; pic(b.thumbnail,a); el("h3",b.name,a); el("span",active(b.id)?"Enrolled":"Access paused or expired",a); });
+    payments.filter(p=>p.status!=="approved").forEach(p=>{ const a=el("a",`${p.batchName}: payment ${p.status}`,box,"card"); a.href="#batch-"+p.batchId; });
+  }
+  if(key!=="batch") return;
+  const b=batches.find(x=>x.id===id); if(!b){ el("p","This batch is not available.",box); return; }
+  const c=el("div",null,box,"card"); pic(b.thumbnail,c); el("h3",b.name,c); el("p",b.description,c);
+  el("p",`${b.category} · ${b.access==="paid"?"₹"+b.price:"Free"} · ${b.validityDays} days`,c);
+  if(active(id)){ el("p","✅ You are enrolled. Video lectures will be added in the next phase.",c); return; }
+  if(mine.some(e=>e.batchId===id)){ el("p","Your access is paused or expired. Please contact the institute.",c); return; }
+  const eid=user.uid+"_"+id;
+  if(b.access!=="paid"){ const btn=el("button","Join free batch",c,"btn");
+    btn.onclick=()=>F.setDoc(F.doc(db,"enrollments",eid),{uid:user.uid,batchId:id,status:"active",expiresAt:F.Timestamp.fromMillis(Date.now()+b.validityDays*864e5)}).catch(x=>alert("Could not join: "+x.message));
+    return; }
+  const p=payments.find(x=>x.batchId===id);
+  if(p?.status==="pending"){ el("p",`⏳ Reference ${p.utr} submitted. Waiting for approval.`,c); return; }
+  if(p?.status==="approved"){ el("p","Payment approved. Access is being set up.",c); return; }
+  if(p) el("p","Your last payment was not approved. Check the reference number and submit again.",c);
+  if(!pay?.upiId){ el("p","Payment is not set up yet. Please try later.",c); return; }
+  const link=`upi://pay?pa=${encodeURIComponent(pay.upiId)}&pn=${encodeURIComponent(pay.payee)}&am=${b.price}&cu=INR&tn=${encodeURIComponent(b.name.slice(0,40))}`;
+  if(window.QRCode) new QRCode(el("div",null,c,"qr"),{text:link,width:200,height:200});
+  el("p",`Pay ₹${b.price} to ${pay.upiId} (${pay.payee})`,c);
+  const a=el("a","Open UPI app",c,"btn"); a.href=link;
+  const input=el("input",null,el("label","After paying, enter the 12-digit UPI reference number (UTR)",c)); input.inputMode="numeric"; input.maxLength=12;
+  const btn=el("button","Submit for approval",c,"btn");
+  btn.onclick=async()=>{
+    if(!/^\d{12}$/.test(input.value)) return alert("Enter the 12-digit reference number.");
+    btn.disabled=true;
+    try{ await F.setDoc(F.doc(db,"payments",eid),{uid:user.uid,batchId:id,batchName:b.name,name:user.displayName||"Student",email:user.email,amount:b.price,utr:input.value,status:"pending",createdAt:F.serverTimestamp()}); input.blur(); route(); }
+    catch(x){ btn.disabled=false; alert("Could not submit: "+x.message); }
+  };
+}
+const slides=()=>render(banners.length?banners:batches.map(b=>({title:b.name,subtitle:b.access==="paid"?"₹"+b.price:"Free",imageUrl:b.thumbnail,batchId:b.id})));
+route();
 
 const track=$("#track"), dots=$("#dots"); let index=0, pausedUntil=0;
 function render(banners){
@@ -48,11 +94,19 @@ if(firebaseConfig.projectId) (async()=>{
   const fs = await import(v+"firestore.js"), au = await import(v+"auth.js");
   const app = initializeApp(firebaseConfig);
   initAuth(app, au, fs);
-  fs.onSnapshot(fs.query(fs.collection(fs.getFirestore(app),"banners"), fs.where("published","==",true)), snap => {
-    const now=Date.now();
-    render(snap.docs.map(d=>d.data())
-      .filter(b=>(!millis(b.startAt)||millis(b.startAt)<=now)&&(!millis(b.endAt)||millis(b.endAt)>now))
-      .sort((a,b)=>(a.order??0)-(b.order??0)));
-  }, e=>console.error("Banners could not load",e));
+  F=fs; db=fs.getFirestore(app);
+  const docs=sn=>sn.docs.map(d=>({id:d.id,...d.data()})), err=e=>console.error(e);
+  let stops=[];
+  au.onAuthStateChanged(au.getAuth(app), u=>{
+    stops.forEach(f=>f()); stops=[]; user=u; if(!u) return;
+    const on=(q,fn)=>stops.push(fs.onSnapshot(q,sn=>{ fn(sn); route(); },err));
+    const q=(n,field,val)=>fs.query(fs.collection(db,n),fs.where(field,"==",val));
+    on(q("batches","published",true),sn=>{ batches=docs(sn); slides(); });
+    on(q("enrollments","uid",u.uid),sn=>mine=docs(sn));
+    on(q("payments","uid",u.uid),sn=>payments=docs(sn));
+    on(fs.doc(db,"settings","payment"),sn=>pay=sn.data());
+    on(q("banners","published",true),sn=>{ const now=Date.now();
+      banners=docs(sn).filter(b=>(!millis(b.startAt)||millis(b.startAt)<=now)&&(!millis(b.endAt)||millis(b.endAt)>now)).sort((a,b)=>(a.order??0)-(b.order??0)); slides(); });
+  });
 })().catch(e=>{ console.error(e); initAuth(null); });
 else initAuth(null);

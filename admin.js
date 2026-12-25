@@ -4,7 +4,7 @@ const { initializeApp } = await import(v+"app.js");
 const au = await import(v+"auth.js"), fs = await import(v+"firestore.js");
 const app = initializeApp(firebaseConfig), db = fs.getFirestore(app);
 const $ = s => document.querySelector(s), form = $("#bform"), out = form.querySelector("output");
-let batches=[], students=[], enrolls=[];
+let batches=[], students=[], enrolls=[], banners=[], payments=[];
 
 const el = (tag, text, parent, cls) => { const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
 const run = async fn => { try { await fn(); } catch(x){ console.error(x); alert("Could not save: "+x.message); } };
@@ -37,8 +37,35 @@ function draw(){
       for(const e of enrolls.filter(e=>e.batchId===b.id)) await fs.deleteDoc(fs.doc(db,"enrollments",e.id));
       await fs.deleteDoc(fs.doc(db,"batches",b.id)); });
   });
-  drawStudents();
+  drawStudents(); drawMore();
 }
+const nf=$("#nform"), sf=$("#sform");
+function drawMore(){
+  const sel=nf.elements.batchId, keep=sel.value; sel.replaceChildren(); batches.forEach(b=>{ el("option",b.name,sel).value=b.id; }); if(keep) sel.value=keep;
+  const nl=$("#nlist"); nl.replaceChildren();
+  [...banners].sort((a,b)=>a.order-b.order).forEach(n=>{ const c=el("div",null,nl,"card"); if(n.imageUrl){ const i=el("img",null,c); i.src=n.imageUrl; i.alt=""; }
+    el("strong",n.title,c); el("div",`${n.subtitle} · order ${n.order} · ${n.published?"Published":"Draft"}`,c);
+    button("Edit",c,()=>{ for(const k of ["id","batchId","title","subtitle","order"]) nf.elements[k].value=n[k]; for(const k of ["startAt","endAt"]) nf.elements[k].value=(n[k]||"").slice(0,10); nf.elements.published.checked=n.published; nf.scrollIntoView(); });
+    button(n.published?"Unpublish":"Publish",c,()=>fs.updateDoc(fs.doc(db,"banners",n.id),{published:!n.published}));
+    button("Delete",c,async()=>{ if(confirm("Delete this banner?")) await fs.deleteDoc(fs.doc(db,"banners",n.id)); }); });
+  const pl=$("#plist"); pl.replaceChildren(); if(!payments.length) el("p","No payment requests yet.",pl);
+  [...payments].sort((a,b)=>(a.status!=="pending")-(b.status!=="pending")).forEach(p=>{ const c=el("div",null,pl,"card");
+    el("strong",`₹${p.amount} · UTR ${p.utr}`,c); el("div",`${p.name} · ${p.email} · ${p.batchName} · ${p.status}`,c);
+    if(payments.some(x=>x.id!==p.id&&x.utr===p.utr)) el("div","⚠️ This reference number was also used in another request.",c);
+    if(p.status!=="pending") return;
+    button("Approve",c,async()=>{ const b=batches.find(x=>x.id===p.batchId); if(!b) throw Error("Batch not found.");
+      const w=fs.writeBatch(db); w.update(fs.doc(db,"payments",p.id),{status:"approved"});
+      w.set(fs.doc(db,"enrollments",p.id),{uid:p.uid,batchId:p.batchId,status:"active",expiresAt:fs.Timestamp.fromMillis(Date.now()+b.validityDays*864e5)}); await w.commit(); });
+    button("Reject",c,()=>fs.updateDoc(fs.doc(db,"payments",p.id),{status:"rejected"})); });
+}
+nf.onsubmit=e=>{ e.preventDefault(); run(async()=>{ const f=nf.elements, id=f.namedItem("id").value;
+  const data={batchId:f.batchId.value,title:f.namedItem("title").value,subtitle:f.subtitle.value,order:+f.order.value,published:f.published.checked,
+    startAt:f.startAt.value?f.startAt.value+"T00:00:00+05:30":"",endAt:f.endAt.value?f.endAt.value+"T23:59:59+05:30":""};
+  if(f.file.files[0]) data.imageUrl=await shrink(f.file.files[0],1280); else if(f.link.value) data.imageUrl=f.link.value;
+  if(id) await fs.updateDoc(fs.doc(db,"banners",id),data); else await fs.addDoc(fs.collection(db,"banners"),data);
+  nf.reset(); f.namedItem("id").value=""; alert("Banner saved."); }); };
+nf.onreset=()=>nf.elements.namedItem("id").value="";
+sf.onsubmit=e=>{ e.preventDefault(); run(async()=>{ await fs.setDoc(fs.doc(db,"settings","payment"),{upiId:sf.elements.upiId.value.trim(),payee:sf.elements.payee.value.trim()}); alert("UPI details saved."); }); };
 function drawStudents(){
   const list=$("#slist"), q=$("#q").value.toLowerCase(); list.replaceChildren();
   students.filter(s=>`${s.name} ${s.email} ${s.mobile}`.toLowerCase().includes(q)).forEach(s=>{
@@ -54,14 +81,13 @@ function drawStudents(){
 }
 $("#q").oninput=drawStudents;
 
-async function shrink(file){
-  const src=URL.createObjectURL(file), img=new Image(); img.src=src;
-  try { await img.decode(); }
-  catch { throw Error(`This image cannot be read (${file.name}, ${file.type||"unknown type"}, ${Math.round(file.size/1024)} KB). Try a screenshot of it, or save without an image.`); }
-  finally { setTimeout(()=>URL.revokeObjectURL(src),1000); }
-  const k=Math.min(1,640/img.width), c=document.createElement("canvas");
-  c.width=img.width*k; c.height=img.height*k; c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-  const url=c.toDataURL("image/jpeg",.7); if(url.length>400000) throw Error("Choose a smaller image."); return url;
+async function shrink(file,width){
+  const fail=()=>Error(`This image cannot be read (${file.name}, ${file.type||"unknown type"}, ${Math.round(file.size/1024)} KB). Paste an image link instead, or save without an image.`);
+  const src=await new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(fail()); r.readAsDataURL(file); });
+  const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(fail()); i.src=src; });
+  const k=Math.min(1,width/img.width), c=document.createElement("canvas"); c.width=img.width*k; c.height=img.height*k; c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  for(const quality of [.75,.55,.35]){ const url=c.toDataURL("image/jpeg",quality); if(url.length<400000) return url; }
+  throw Error("Choose a smaller image.");
 }
 const clear=()=>{ form.reset(); form.elements.id.value=""; $("#ftitle").textContent="New batch"; };
 $("#cancel").onclick=()=>{ clear(); out.textContent=""; };
@@ -70,7 +96,8 @@ form.onsubmit=e=>{ e.preventDefault(); run(async()=>{
   if(paid && !(+f.price.value>0)) throw Error("Enter a price for a paid batch.");
   const data={ name:f.namedItem("name").value.trim(), description:f.description.value.trim(), category:f.category.value, access:f.access.value,
     price:paid?+f.price.value:0, validityDays:+f.validityDays.value, published:f.published.checked, updatedAt:fs.serverTimestamp() };
-  if(f.file.files[0]) data.thumbnail=await shrink(f.file.files[0]);
+  if(f.file.files[0]) data.thumbnail=await shrink(f.file.files[0],640);
+  else if(f.link.value) data.thumbnail=f.link.value;
   out.textContent="Saving…";
   if(f.id.value) await fs.updateDoc(fs.doc(db,"batches",f.id.value),data);
   else await fs.addDoc(fs.collection(db,"batches"),{...data,createdAt:fs.serverTimestamp()});
@@ -88,4 +115,6 @@ au.onAuthStateChanged(au.getAuth(app), async u=>{
   const watch=(name,set)=>stops.push(fs.onSnapshot(fs.collection(db,name),s=>{ set(s.docs.map(d=>({id:d.id,...d.data()}))); draw(); },
     x=>{ console.error(x); alert("Could not load "+name+". Publish the new firestore.rules."); }));
   watch("batches",d=>batches=d); watch("users",d=>students=d); watch("enrollments",d=>enrolls=d);
+  watch("banners",d=>banners=d); watch("payments",d=>payments=d);
+  fs.getDoc(fs.doc(db,"settings","payment")).then(d=>{ const p=d.data?.(); if(p){ sf.elements.upiId.value=p.upiId; sf.elements.payee.value=p.payee; } });
 });

@@ -15,10 +15,10 @@
 <main>
 <section id="home"><h1><span id="greet"></span>, <br><span id="name">Student</span></h1><p>One focused hour today counts.</p>
 <div id="carousel" aria-roledescription="carousel" aria-label="Latest batches"><div id="track"></div></div><div id="dots"></div></section>
-<section id="page" hidden><h2></h2><p></p><div id="profileBox" hidden><p id="email"></p><p id="role" hidden><b>Administrator account</b><br><a href="admin.html">Open Admin Panel</a></p>
+<section id="page" hidden><h2></h2><p></p><div id="content"></div><div id="profileBox" hidden><p id="email"></p><p id="role" hidden><b>Administrator account</b><br><a href="admin.html">Open Admin Panel</a></p>
 <form id="edit"><label>Full name<input name="name" type="text" required ></label><label>Mobile number<input name="mobile" type="tel" required maxlength="10"></label><button type="submit">Save profile</button><output></output></form>
 <form id="password"><h3>Change password</h3><label>Current password<input name="current" type="password" required data-pw ></label><label>New password<input name="next" type="password" required data-pw ></label><label class="row"><input type="checkbox" class="eye"> Show password</label><button type="submit">Change password</button><output></output></form>
 <button id="logout">Log out</button></div></section>
 </main>
-<nav><a href="#home">Home</a><a href="#learning">My Learning</a><a href="#tests">Tests</a><a href="#downloads">Downloads</a><a href="#profile">Profile</a></nav>
-<script type="module" src="app.js"></script></body></html>
+<nav><a href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>Home</a><a href="#learning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg>My Courses</a><a href="#tests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3"/></svg>Tests</a><a href="#downloads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 21h16"/></svg>Downloads</a><a href="#profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-5 16-5 16 0"/></svg>Profile</a></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script type="module" src="app.js"></script></body></html>
