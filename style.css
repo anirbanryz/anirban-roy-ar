@@ -1,0 +1,19 @@
+:root{--navy:#0b1f44;--gold:#e3ad2f;--teal:#0f8b8d;--bg:#f6f8fc;--card:#fff;--text:#14203a}
+@media(prefers-color-scheme:dark){:root{--bg:#071126;--card:#0e1c3b;--text:#e9edf7;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;background:var(--navy);color:#fff}
+header img{border-radius:10px}header b{flex:1}em{color:var(--gold);font-style:normal}
+header button{width:40px;height:40px;border-radius:50%;border:2px solid var(--gold);background:none;color:#fff;font-weight:700;cursor:pointer}
+#menu{position:absolute;right:16px;top:100%;background:var(--card);border-radius:10px;box-shadow:0 8px 24px #0004;padding:12px 20px}#menu a{color:var(--text)}
+main{max-width:900px;margin:auto;padding:16px}h1{margin:8px 0 0;line-height:1.25}
+#carousel{border-radius:18px;overflow:hidden;background:var(--navy)}
+#track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}#track::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;aspect-ratio:16/9;scroll-snap-align:start;position:relative;color:#fff;text-decoration:none;display:flex;flex-direction:column;justify-content:flex-end;padding:18px}
+.slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slide strong,.slide span{position:relative;text-shadow:0 1px 6px #000}.slide strong{font-size:1.3rem}
+.fallback{background:linear-gradient(120deg,var(--navy),var(--teal))}
+#dots{display:flex;justify-content:center;gap:6px;margin-top:10px}#dots button{width:9px;height:9px;padding:0;border:0;border-radius:9px;background:#8886;transition:width .3s}#dots .on{width:24px;background:var(--gold)}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;background:var(--card);border-top:1px solid #8883;padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:18px 2px;font-size:12px;color:var(--text);text-decoration:none;border-top:3px solid transparent}nav a[aria-current]{border-color:var(--gold);font-weight:700}
+@media(min-width:700px){main{max-width:760px}h1 br{display:none}}

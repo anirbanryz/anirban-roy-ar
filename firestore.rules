@@ -1,0 +1,7 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // Phase 1: anyone may read published banners. Nothing is writable from the app.
+    match /banners/{id} { allow read: if resource.data.published == true; }
+  }
+}
