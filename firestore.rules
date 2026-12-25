@@ -15,6 +15,14 @@ service cloud.firestore {
         && request.resource.data.mobile.matches('^[6-9][0-9]{9}$')
         && request.resource.data.email == request.auth.token.email;
     }
+    match /batches/{id} {
+      allow read: if resource.data.published == true || isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+    match /enrollments/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
     match /banners/{id} { allow read: if resource.data.published == true; }
   }
 }

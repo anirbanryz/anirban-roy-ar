@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Admin Panel | ANIRBAN ROY AR</title><link rel="icon" href="icon.png"><style>
+:root{--n:#0b1f44;--g:#e3ad2f;--bg:#f6f8fc;--c:#fff;--t:#14203a}
+@media(prefers-color-scheme:dark){:root{--bg:#071126;--c:#0e1c3b;--t:#e9edf7;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.55 system-ui,sans-serif}
+aside{background:var(--n);color:#fff;padding:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}aside b{width:100%;color:var(--g)}aside a{color:#fff;text-decoration:none;padding:8px 12px;border-radius:8px}aside a[aria-current]{background:var(--g);color:var(--n)}
+main{padding:16px;max-width:900px}#gate{padding:24px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.card{background:var(--c);border-radius:12px;padding:14px;margin-bottom:10px}.card strong{display:block;font-size:1.2rem}.card img{width:100%;max-width:260px;border-radius:8px;display:block}
+label{display:block;margin-bottom:10px}input:not([type=checkbox]),select,textarea{display:block;width:100%;padding:10px;font:inherit;border:1px solid #8887;border-radius:8px;background:var(--bg);color:var(--t)}
+button{font:inherit;font-weight:700;padding:9px 14px;margin:4px 6px 0 0;border:0;border-radius:8px;background:var(--g);color:var(--n);cursor:pointer}a{color:inherit}
+@media(min-width:760px){#app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}aside{flex-direction:column;align-items:stretch;justify-content:flex-start}aside b{width:auto}}
+</style></head><body>
+<p id="gate">Checking access…</p>
+<div id="app" hidden><aside><b>ANIRBAN ROY AR Admin</b><a href="#overview">Overview</a><a href="#batches">Batches</a><a href="#students">Students</a><a href="index.html">Student view</a></aside>
+<main>
+<section id="overview"><h2>Overview</h2><div class="grid" id="stats"></div><h3>Recent registrations</h3><div id="recent"></div></section>
+<section id="batches" hidden><h2>Batches</h2><form class="card" id="bform"><h3 id="ftitle">New batch</h3><input type="hidden" name="id">
+<label>Batch name<input name="name" required maxlength="100"></label><label>Description<textarea name="description" rows="3" required></textarea></label>
+<label>Exam category<select name="category"><option>SSC</option><option>WB Police</option><option>Kolkata Police</option><option>Railway</option><option>Other</option></select></label>
+<label>Thumbnail image<input type="file" name="file" accept="image/*"></label>
+<label>Access<select name="access"><option value="free">Free</option><option value="paid">Paid</option></select></label>
+<label>Price in ₹ (paid only)<input name="price" type="number" min="0" value="0"></label><label>Validity in days<input name="validityDays" type="number" min="1" value="365" required></label>
+<label><input type="checkbox" name="published"> Publish now</label><button>Save batch</button><button type="button" id="cancel">Clear</button> <output></output></form><div id="blist"></div></section>
+<section id="students" hidden><h2>Students</h2><input id="q" type="search" placeholder="Search name, email or mobile"><div id="slist"></div></section>
+</main></div><script type="module" src="admin.js"></script></body></html>
