@@ -1,12 +1,13 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { initAuth } from "./auth.js";
 import { openCourse, stopPlayer } from "./player.js";
+import { openTests, stopTests } from "./tests.js";
 const $ = s => document.querySelector(s);
 
 const h = new Date().getHours();
 $("#greet").textContent = h>=5&&h<12 ? "Good Morning" : h>=12&&h<17 ? "Good Afternoon" : h>=17&&h<21 ? "Good Evening" : "Good Night";
 
-const pages = { learning:["My Courses",""], tests:["Tests","Published tests will appear here."],
+const pages = { learning:["My Courses",""], tests:["Tests",""],
   downloads:["Downloads","Your study materials will appear here."], profile:["Profile",""],
   batch:["Batch",""], notifications:["Notifications",""] };
 function route(){
@@ -29,7 +30,9 @@ function show(key){
   const box=$("#content"), id=decodeURIComponent(location.hash.slice(7));
   if(key==="batch" && box.dataset.id===id && box.contains(document.activeElement) && document.activeElement.tagName==="INPUT") return;
   if(key==="batch" && box.dataset.playing===id && active(id)) return;
-  stopPlayer(); box.dataset.playing="";
+  const ids=mine.filter(e=>active(e.batchId)).map(e=>e.batchId), mark="t"+ids.join();
+  if(key==="tests" && box.dataset.tests && (box.dataset.tests===mark || box.querySelector(".clock"))) return;
+  stopTests(); box.dataset.tests=""; stopPlayer(); box.dataset.playing="";
   box.replaceChildren(); box.dataset.id=key==="batch"?id:"";
   const news=Object.values(notes).flat().sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
   const newest=news[0]?.createdAt?.seconds||0;
@@ -39,6 +42,7 @@ function show(key){
     if(!news.length) el("p","No notifications yet.",box);
     news.forEach(n=>{ const c=el("div",null,box,"card"); el("strong",n.title,c); el("p",n.message,c); el("small",n.createdAt?.toDate?.().toLocaleString("en-IN")||"",c); });
   }
+  if(key==="tests" && user){ box.dataset.tests=mark; openTests(box,ids,{F,db,user}); }
   if(key==="learning"){
     const list=batches.filter(b=>mine.some(e=>e.batchId===b.id));
     if(!list.length) el("p","You have not joined a batch yet. Open a batch from Home.",box);
@@ -109,7 +113,7 @@ if(firebaseConfig.projectId) (async()=>{
   const docs=sn=>sn.docs.map(d=>({id:d.id,...d.data()})), err=e=>console.error(e);
   let stops=[];
   au.onAuthStateChanged(au.getAuth(app), u=>{
-    stops.forEach(f=>f()); stops=[]; stopPlayer(); $("#content").dataset.playing=""; user=u; if(!u) return;
+    stops.forEach(f=>f()); stops=[]; stopPlayer(); stopTests(); $("#content").dataset.playing=""; $("#content").dataset.tests=""; user=u; if(!u) return;
     const on=(q,fn)=>stops.push(fs.onSnapshot(q,sn=>{ fn(sn); route(); },err));
     const q=(n,field,val)=>fs.query(fs.collection(db,n),fs.where(field,"==",val));
     on(q("batches","published",true),sn=>{ batches=docs(sn); slides(); });

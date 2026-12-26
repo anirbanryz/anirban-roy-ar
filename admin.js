@@ -4,7 +4,7 @@ const { initializeApp } = await import(v+"app.js");
 const au = await import(v+"auth.js"), fs = await import(v+"firestore.js");
 const app = initializeApp(firebaseConfig), db = fs.getFirestore(app);
 const $ = s => document.querySelector(s), form = $("#bform"), out = form.querySelector("output");
-let batches=[], students=[], enrolls=[], banners=[], payments=[], lectures=[], notices=[];
+let batches=[], students=[], enrolls=[], banners=[], payments=[], lectures=[], notices=[], tests=[], attempts=[];
 
 const el = (tag, text, parent, cls) => { const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
 const run = async fn => { try { await fn(); } catch(x){ console.error(x); alert("Could not save: "+x.message); } };
@@ -19,7 +19,7 @@ addEventListener("hashchange",route); route();
 
 function draw(){
   const stats=$("#stats"); stats.replaceChildren();
-  for(const [n,t] of [[students.length,"Registered accounts"],[batches.filter(b=>b.published).length,"Published batches"],[lectures.length,"Video lectures"],["—","Mock tests (Phase 6)"],["—","PDFs (Phase 7)"]]){
+  for(const [n,t] of [[students.length,"Registered accounts"],[batches.filter(b=>b.published).length,"Published batches"],[lectures.length,"Video lectures"],[tests.length,"Mock tests"],["—","PDFs (Phase 7)"]]){
     const c=el("div",null,stats,"card"); el("strong",n,c); el("span",t,c); }
   const recent=$("#recent"); recent.replaceChildren();
   [...students].sort((a,b)=>(b.termsAcceptedAt?.seconds||0)-(a.termsAcceptedAt?.seconds||0)).slice(0,5).forEach(s=>el("div",s.name+" · "+s.email,recent,"card"));
@@ -69,7 +69,43 @@ function drawNotices(){
     el("small",n.batchId?batches.find(b=>b.id===n.batchId)?.name||"Deleted batch":"All students",c); el("br",null,c);
     button("Delete",c,async()=>{ if(confirm("Delete this notification?")) await fs.deleteDoc(fs.doc(db,"announcements",n.id)); }); });
 }
+const tf=$("#tform"), field=k=>tf.elements.namedItem(k);
+function parse(text){
+  return text.replace(/\r/g,"").trim().split(/\n\s*\n/).map((block,n)=>{
+    const q={text:[],options:[],answer:-1,exp:""};
+    for(const line of block.split("\n").map(x=>x.trim()).filter(Boolean)){ let m;
+      if(m=line.match(/^([A-D])[).]\s*(.+)/i)) q.options.push(m[2]);
+      else if(m=line.match(/^Ans\s*:\s*([A-D])/i)) q.answer="ABCD".indexOf(m[1].toUpperCase());
+      else if(m=line.match(/^Exp\s*:\s*(.*)/i)) q.exp=m[1];
+      else q.text.push(line); }
+    if(!q.text.length||q.options.length!==4||q.answer<0) throw Error(`Question ${n+1} needs the question, options A to D and an "Ans:" line.`);
+    return {...q,text:q.text.join("\n")};
+  });
+}
+tf.onreset=()=>field("id").value="";
+tf.onsubmit=e=>{ e.preventDefault(); run(async()=>{ const v=k=>field(k).value.trim(), qs=parse(v("text"));
+  const id=v("id"), ref=id?fs.doc(db,"tests",id):fs.doc(fs.collection(db,"tests")), w=fs.writeBatch(db);
+  if(attempts.some(a=>a.testId===id) && !confirm("Students have already attempted this test. Changing questions changes their results. Continue?")) return;
+  w.set(ref,{batchId:v("batchId"),title:v("title"),instructions:v("instructions"),minutes:+v("minutes"),marks:+v("marks"),negative:+v("negative"),count:qs.length,published:field("published").checked});
+  w.set(fs.doc(db,"testQuestions",ref.id),{list:qs.map(q=>({text:q.text,options:q.options}))});
+  w.set(fs.doc(db,"testKeys",ref.id),{answers:qs.map(q=>q.answer),explanations:qs.map(q=>q.exp)});
+  await w.commit(); tf.reset(); alert(`Test saved with ${qs.length} questions.`); }); };
+const load=async id=>[(await fs.getDoc(fs.doc(db,"testQuestions",id))).data().list,(await fs.getDoc(fs.doc(db,"testKeys",id))).data()];
+function drawTests(){
+  const sel=field("batchId"), keep=sel.value; sel.replaceChildren(); el("option","Everyone (free)",sel).value=""; batches.forEach(b=>{ el("option",b.name,sel).value=b.id; }); sel.value=keep;
+  const list=$("#tlist"); list.replaceChildren();
+  tests.forEach(t=>{ const c=el("div",null,list,"card"), tries=attempts.filter(a=>a.testId===t.id&&a.status==="submitted"); el("strong",t.title,c);
+    el("div",`${t.count} questions · ${t.minutes} min · ${t.published?"Published":"Draft"} · ${tries.length} submitted`,c);
+    button("Edit",c,async()=>{ const [qs,k]=await load(t.id); for(const n of ["id","batchId","title","instructions","minutes","marks","negative"]) field(n).value=t[n]; field("published").checked=t.published;
+      field("text").value=qs.map((q,i)=>[q.text,...q.options.map((o,x)=>"ABCD"[x]+") "+o),"Ans: "+"ABCD"[k.answers[i]],k.explanations[i]?"Exp: "+k.explanations[i]:""].filter(Boolean).join("\n")).join("\n\n"); tf.scrollIntoView(); });
+    button(t.published?"Unpublish":"Publish",c,()=>fs.updateDoc(fs.doc(db,"tests",t.id),{published:!t.published}));
+    button("Results",c,async()=>{ const [,k]=await load(t.id); tries.forEach(a=>{ let s=0; k.answers.forEach((x,i)=>{ if(a.answers[i]!=null) s+=a.answers[i]===x?t.marks:-t.negative; }); el("div",`${a.name}: ${+s.toFixed(2)} / ${t.count*t.marks}`,c); }); });
+    button("Delete",c,async()=>{ if(!confirm("Delete this test and its attempts?")) return; for(const a of attempts.filter(a=>a.testId===t.id)) await fs.deleteDoc(fs.doc(db,"attempts",a.id));
+      for(const n of ["testKeys","testQuestions","tests"]) await fs.deleteDoc(fs.doc(db,n,t.id)); });
+  });
+}
 function drawMore(){
+  drawTests();
   drawNotices();
   drawLectures();
   const sel=nf.elements.batchId, keep=sel.value; sel.replaceChildren(); batches.forEach(b=>{ el("option",b.name,sel).value=b.id; }); if(keep) sel.value=keep;
@@ -146,6 +182,6 @@ au.onAuthStateChanged(au.getAuth(app), async u=>{
   const watch=(name,set)=>stops.push(fs.onSnapshot(fs.collection(db,name),s=>{ set(s.docs.map(d=>({id:d.id,...d.data()}))); draw(); },
     x=>{ console.error(x); alert("Could not load "+name+". Publish the new firestore.rules."); }));
   watch("batches",d=>batches=d); watch("users",d=>students=d); watch("enrollments",d=>enrolls=d);
-  watch("banners",d=>banners=d); watch("announcements",d=>notices=d); watch("lectures",d=>lectures=d); watch("payments",d=>payments=d);
+  watch("banners",d=>banners=d); watch("tests",d=>tests=d); watch("attempts",d=>attempts=d); watch("announcements",d=>notices=d); watch("lectures",d=>lectures=d); watch("payments",d=>payments=d);
   fs.getDoc(fs.doc(db,"settings","payment")).then(d=>{ const p=d.data?.(); if(p){ sf.elements.upiId.value=p.upiId; sf.elements.payee.value=p.payee; } });
 });

@@ -63,6 +63,35 @@ service cloud.firestore {
         && (resource.data.batchId == '' || enrolled(resource.data.batchId)));
       allow create, update, delete: if isAdmin();
     }
+    function testDoc(id) { return get(/databases/$(db)/documents/tests/$(id)).data; }
+    function canTake(t) { return signedIn() && t.published == true && (t.batchId == '' || enrolled(t.batchId)); }
+    function attemptPath(id) { return /databases/$(db)/documents/attempts/$(request.auth.uid + '_' + id); }
+    match /tests/{id} {
+      allow read: if isAdmin() || canTake(resource.data);
+      allow create, update, delete: if isAdmin();
+    }
+    match /testQuestions/{id} {
+      allow read: if isAdmin() || (canTake(testDoc(id)) && exists(attemptPath(id)));
+      allow create, update, delete: if isAdmin();
+    }
+    match /testKeys/{id} {
+      allow read: if isAdmin() || (signedIn() && exists(attemptPath(id)) && get(attemptPath(id)).data.status == 'submitted');
+      allow create, update, delete: if isAdmin();
+    }
+    match /attempts/{id} {
+      allow get: if isAdmin() || (signedIn() && id.split('_')[0] == request.auth.uid);
+      allow list, delete: if isAdmin();
+      allow create: if signedIn() && id == request.auth.uid + '_' + request.resource.data.testId
+        && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'started'
+        && request.resource.data.answers.size() == 0 && request.resource.data.startedAt == request.time
+        && canTake(testDoc(request.resource.data.testId));
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'started'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','status','submittedAt'])
+        && (request.resource.data.status == 'started'
+          || (request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time))
+        && (request.resource.data.answers == resource.data.answers
+          || request.time < resource.data.startedAt + duration.value(testDoc(resource.data.testId).minutes + 2, 'm'));
+    }
     match /settings/payment {
       allow read: if signedIn();
       allow write: if isAdmin();
