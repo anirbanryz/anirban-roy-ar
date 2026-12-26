@@ -50,7 +50,8 @@ service cloud.firestore {
         && get(/databases/$(db)/documents/enrollments/$(request.auth.uid + '_' + batchId)).data.expiresAt > request.time;
     }
     match /lectures/{id} {
-      allow read: if isAdmin() || (resource.data.published == true && enrolled(resource.data.batchId));
+      allow read: if isAdmin() || (signedIn() && resource.data.published == true
+        && (resource.data.demo == true || enrolled(resource.data.batchId)));
       allow create, update, delete: if isAdmin();
     }
     match /progress/{id} {
@@ -91,6 +92,17 @@ service cloud.firestore {
           || (request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time))
         && (request.resource.data.answers == resource.data.answers
           || request.time < resource.data.startedAt + duration.value(testDoc(resource.data.testId).minutes + 2, 'm'));
+    }
+    function canNote(n) { return signedIn() && n.published == true && (n.access == 'demo'
+      || (n.access == 'paid' && enrolled(n.batchId))
+      || (n.access == 'selected' && request.auth.uid in n.uids)); }
+    match /notes/{id} {
+      allow read: if isAdmin() || canNote(resource.data);
+      allow create, update, delete: if isAdmin();
+      match /chunks/{i} {
+        allow read: if isAdmin() || canNote(get(/databases/$(db)/documents/notes/$(id)).data);
+        allow write: if isAdmin();
+      }
     }
     match /settings/payment {
       allow read: if signedIn();

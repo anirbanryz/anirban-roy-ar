@@ -1,16 +1,20 @@
 const el=(tag,text,parent,cls)=>{ const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
+import { openPdf, watermark, identity } from "./notes.js";
 let stops=[], api;
 const ytId=u=>(u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|shorts\/|embed\/))([\w-]{11})/)||[])[1];
 const loadApi=()=>api||(api=new Promise((ok,no)=>{ if(window.YT?.Player) return ok(); window.onYouTubeIframeAPIReady=ok;
   const t=document.createElement("script"); t.src="https://www.youtube.com/iframe_api"; t.onerror=()=>{ api=null; no(); }; document.head.append(t); }));
 export function stopPlayer(){ const s=stops; stops=[]; s.forEach(f=>f()); }
 
-export function openCourse(box, batch, { F, db, user }){
+export function openCourse(box, batch, { F, db, user }, demo=false){
   stopPlayer();
   el("h3",batch.name,box);
-  const stage=el("div",null,box), info=el("p","Loading lectures…",box), list=el("div",null,box);
-  const video=el("video",null,stage,"player"); video.controls=true; video.playsInline=true; video.preload="metadata"; video.setAttribute("controlslist","nodownload"); stage.hidden=true;
-  const tube=el("div",null,stage), bar=el("div",null,stage,"bar"), prev=el("button","◀ Previous",bar), speed=el("select",null,bar), next=el("button","Next ▶",bar);
+  const head=el("h4","",box), stage=el("div",null,box), notesBox=el("div",null,box), reader=el("div",null,box), navRow=el("div",null,box,"bar"), info=el("p","Loading lectures…",box), list=el("div",null,box);
+  let notes={}, shown="";
+  const screen=el("div",null,stage,"stage"), video=el("video",null,screen,"player"); video.controls=true; video.playsInline=true; video.preload="metadata"; video.setAttribute("controlslist","nodownload nofullscreen"); video.disablePictureInPicture=true; stage.hidden=true;
+  const tube=el("div",null,stage), bar=el("div",null,stage,"bar"), speed=el("select",null,bar), full=el("button","⛶ Fullscreen",bar), prev=el("button","◀ Previous",navRow), next=el("button","Next ▶",navRow);
+  full.onclick=()=>document.fullscreenElement?document.exitFullscreen():screen.requestFullscreen?.();
+  let unmark=null;
   speed.ariaLabel="Playback speed"; [0.5,0.75,1,1.25,1.5,1.75,2].forEach(v=>{ const o=el("option",v+"x",speed); o.value=v; }); speed.value=1;
   let yt=null, ytReady=false, token=0;
   speed.onchange=()=>{ video.playbackRate=+speed.value; if(ytReady) yt.setPlaybackRate(+speed.value); };
@@ -25,7 +29,8 @@ export function openCourse(box, batch, { F, db, user }){
   function play(i, start=true){
     if(i<0||i>=lectures.length) return; if(at>=0) save();
     at=i; const l=current(), id=ytId(l.url), pos=progress[l.id]?.position||0; stage.hidden=false;
-    video.pause(); video.removeAttribute("src"); dropTube(); video.hidden=!!id;
+    video.pause(); video.removeAttribute("src"); dropTube(); screen.hidden=!!id; full.hidden=!!id; unmark?.(); unmark=id?null:watermark(screen,identity(user));
+    reader.replaceChildren();
     if(id){ const mine=token; loadApi().then(()=>{ if(mine!==token) return;
         yt=new YT.Player(el("div",null,el("div",null,tube,"player")),{ videoId:id, width:"100%", height:"100%", host:"https://www.youtube-nocookie.com",
           playerVars:{rel:0,playsinline:1,start:progress[l.id]?.done?0:pos,autoplay:start?1:0},
@@ -38,7 +43,15 @@ export function openCourse(box, batch, { F, db, user }){
     draw();
   }
   const timer=setInterval(()=>{ if(ytReady && yt.getPlayerState()===1 && Date.now()-saved>15000) save(); },2000);
+  function drawNotes(){
+    const l=current(), mine=l?Object.values(notes).flat().filter(n=>n.lectureId?n.lectureId===l.id:n.subject===l.subject&&n.chapter===l.chapter).sort((a,b)=>a.order-b.order):[];
+    const sig=(l?.id||"")+mine.map(n=>n.id).join(); if(sig===shown) return; shown=sig;
+    head.textContent=l?`${l.subject} → ${l.chapter} → ${l.title}`:""; notesBox.replaceChildren(); if(!l) return;
+    el("h3","Annotation / Class Notes",notesBox); if(!mine.length) el("p","No notes for this lecture.",notesBox);
+    mine.forEach(n=>{ const row=el("div",null,notesBox,"card"); el("span",n.title+" ",row); el("button","Open",row).onclick=()=>openPdf(reader,n,{F,db,user}); });
+  }
   function draw(){
+    drawNotes();
     list.replaceChildren(); const done=lectures.filter(l=>progress[l.id]?.done).length;
     info.textContent=lectures.length?`${done} of ${lectures.length} lectures completed`:"No lectures have been published yet.";
     let group="";
@@ -52,11 +65,15 @@ export function openCourse(box, batch, { F, db, user }){
   video.onpause=()=>{ if(!video.ended) save(); };
   video.onended=()=>{ save(true); play(at+1); };
   video.onerror=()=>{ if(video.getAttribute("src")) info.textContent="This video could not be played. Check your internet and tap the lecture again."; };
-  stops.push(()=>{ save(); clearInterval(timer); video.pause(); dropTube(); });
+  stops.push(()=>{ unmark?.(); save(); clearInterval(timer); video.pause(); dropTube(); });
 
   const q=(n,...w)=>F.query(F.collection(db,n),...w);
+  F.getDoc(F.doc(db,"users",user.uid)).then(d=>{ user.phone=d.data()?.mobile; }).catch(()=>{});
+  const base=[F.where("batchId","==",batch.id),F.where("published","==",true)];
+  for(const [k,...w] of [["demo",F.where("access","==","demo")],...(demo?[]:[["paid",F.where("access","==","paid")]]),["selected",F.where("access","==","selected"),F.where("uids","array-contains",user.uid)]])
+    stops.push(F.onSnapshot(q("notes",...base,...w),s=>{ notes[k]=s.docs.map(d=>({id:d.id,...d.data()})); drawNotes(); },e=>console.error(e)));
   F.getDocs(q("progress",F.where("uid","==",user.uid))).then(s=>{ s.docs.forEach(d=>progress[d.data().lectureId]=d.data()); }).catch(e=>console.error(e)).finally(()=>{
-    stops.push(F.onSnapshot(q("lectures",F.where("batchId","==",batch.id),F.where("published","==",true)), s=>{
+    stops.push(F.onSnapshot(q("lectures",F.where("batchId","==",batch.id),F.where("published","==",true),...(demo?[F.where("demo","==",true)]:[])), s=>{
       const playing=current()?.id;
       lectures=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.subject.localeCompare(b.subject)||a.chapter.localeCompare(b.chapter)||a.order-b.order);
       at=lectures.findIndex(l=>l.id===playing); draw();

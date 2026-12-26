@@ -29,10 +29,10 @@ const active=id=>mine.some(e=>e.batchId===id&&e.status==="active"&&e.expiresAt.t
 function show(key){
   const box=$("#content"), id=decodeURIComponent(location.hash.slice(7));
   if(key==="batch" && box.dataset.id===id && box.contains(document.activeElement) && document.activeElement.tagName==="INPUT") return;
-  if(key==="batch" && box.dataset.playing===id && active(id)) return;
+  if(key==="batch" && box.dataset.playing===id && (active(id)||box.dataset.demo)) return;
   const ids=mine.filter(e=>active(e.batchId)).map(e=>e.batchId), mark="t"+ids.join();
   if(key==="tests" && box.dataset.tests && (box.dataset.tests===mark || box.querySelector(".clock"))) return;
-  stopTests(); box.dataset.tests=""; stopPlayer(); box.dataset.playing="";
+  stopTests(); box.dataset.tests=""; stopPlayer(); box.dataset.playing=""; box.dataset.demo="";
   box.replaceChildren(); box.dataset.id=key==="batch"?id:"";
   const news=Object.values(notes).flat().sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
   const newest=news[0]?.createdAt?.seconds||0;
@@ -55,6 +55,7 @@ function show(key){
   el("p",`${b.category} · ${b.access==="paid"?"₹"+b.price:"Free"} · ${b.validityDays} days`,c);
   if(active(id)){ box.replaceChildren(); box.dataset.playing=id; openCourse(box,b,{F,db,user}); return; }
   if(mine.some(e=>e.batchId===id)){ el("p","Your access is paused or expired. Please contact the institute.",c); return; }
+  el("button","Watch free demo",c,"btn").onclick=()=>{ box.replaceChildren(); box.dataset.playing=id; box.dataset.demo="1"; openCourse(box,b,{F,db,user},true); };
   const eid=user.uid+"_"+id;
   if(b.access!=="paid"){ const btn=el("button","Join free batch",c,"btn");
     btn.onclick=()=>F.setDoc(F.doc(db,"enrollments",eid),{uid:user.uid,batchId:id,status:"active",expiresAt:F.Timestamp.fromMillis(Date.now()+b.validityDays*864e5)}).catch(x=>alert("Could not join: "+x.message));
