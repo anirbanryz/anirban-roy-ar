@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://anirban-roy-ar.anirbanroyx.workers.dev/sitemap.xml
