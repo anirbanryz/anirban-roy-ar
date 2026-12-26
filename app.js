@@ -36,6 +36,7 @@ function show(key){
   const dmark="d"+ids.join()+"|"+batches.length;
   if(key==="downloads" && box.dataset.downloads && (box.dataset.downloads===dmark || box.querySelector(".reader"))) return;
   stopTests(); box.dataset.tests=""; box.dataset.downloads=""; stopPlayer(); box.dataset.playing=""; box.dataset.demo="";
+  const typed=box.dataset.id===id ? box.querySelector("input[maxlength='12']")?.value : "";
   box.replaceChildren(); box.dataset.id=key==="batch"?id:"";
   const news=Object.values(notes).flat().sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
   const newest=news[0]?.createdAt?.seconds||0;
@@ -83,7 +84,7 @@ function show(key){
   if(window.QRCode) new QRCode(el("div",null,c,"qr"),{text:link,width:200,height:200});
   el("p",`Pay ₹${b.price} to ${pay.upiId} (${pay.payee})`,c);
   const a=el("a","Open UPI app",c,"btn"); a.href=link;
-  const input=el("input",null,el("label","After paying, enter the 12-digit UPI reference number (UTR)",c)); input.inputMode="numeric"; input.maxLength=12;
+  const input=el("input",null,el("label","After paying, enter the 12-digit UPI reference number (UTR)",c)); input.inputMode="numeric"; input.maxLength=12; input.value=typed||"";
   const btn=el("button","Submit for approval",c,"btn");
   btn.onclick=async()=>{
     if(!/^\d{12}$/.test(input.value)) return alert("Enter the 12-digit reference number.");

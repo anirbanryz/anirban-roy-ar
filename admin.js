@@ -158,7 +158,7 @@ function drawMore(){
     button("Delete",c,async()=>{ if(confirm("Delete this banner?")) await fs.deleteDoc(fs.doc(db,"banners",n.id)); }); });
   const pl=$("#plist"); pl.replaceChildren(); if(!payments.length) el("p","No payment requests yet.",pl);
   [...payments].sort((a,b)=>(a.status!=="pending")-(b.status!=="pending")).forEach(p=>{ const c=el("div",null,pl,"card");
-    el("strong",`₹${p.amount} · UTR ${p.utr}`,c); el("div",`${p.name} · ${p.email} · ${p.batchName} · ${p.status}`,c);
+    el("strong",`₹${p.amount} · UTR ${p.utr}`,c); el("div",`${p.name} · ${p.email} · ${batches.find(b=>b.id===p.batchId)?.name||"Deleted batch"} · ${p.status}`,c);
     if(payments.some(x=>x.id!==p.id&&x.utr===p.utr)) el("div","⚠️ This reference number was also used in another request.",c);
     if(p.status!=="pending") return;
     button("Approve",c,async()=>{ const b=batches.find(x=>x.id===p.batchId); if(!b) throw Error("Batch not found.");

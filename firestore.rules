@@ -51,7 +51,7 @@ service cloud.firestore {
     }
     match /lectures/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.published == true
-        && (resource.data.demo == true || enrolled(resource.data.batchId)));
+        && (resource.data.get('demo', false) == true || enrolled(resource.data.batchId)));
       allow create, update, delete: if isAdmin();
     }
     match /progress/{id} {
