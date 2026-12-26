@@ -15,9 +15,6 @@ export function openCourse(box, batch, { F, db, user }, demo=false){
   const tube=el("div",null,stage), bar=el("div",null,stage,"bar"), back=el("button","⏪ 10",bar), toggle=el("button","▶",bar), fwd=el("button","10 ⏩",bar), speed=el("select",null,bar), full=el("button","⛶",bar), seek=el("input",null,stage), clock=el("small","",stage), finished=el("div",null,stage), prev=el("button","◀ Previous",navRow), next=el("button","Next ▶",navRow);
   full.onclick=()=>document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen?.();
   stage.className="playerbox"; seek.type="range"; seek.min=0; seek.value=0; seek.ariaLabel="Seek"; back.ariaLabel="Back 10 seconds"; fwd.ariaLabel="Forward 10 seconds"; toggle.ariaLabel="Play or pause"; full.ariaLabel="Fullscreen";
-  // Persistent moving watermark: visible over both YouTube and direct video playback.
-  const stamp=el("div",identity(user),stage,"wm");
-  stamp.setAttribute("aria-hidden","true");
   let unmark=null;
   speed.ariaLabel="Playback speed"; let rate=1;
   const rates=list=>{ speed.replaceChildren(); list.forEach(v=>{ el("option",v+"x",speed).value=v; }); speed.value=Math.min(rate,Math.max(...list)); };
@@ -41,20 +38,25 @@ export function openCourse(box, batch, { F, db, user }, demo=false){
   function play(i, start=true){
     if(i<0||i>=lectures.length) return; if(at>=0) save();
     at=i; const l=current(), id=ytId(l.url), pos=progress[l.id]?.position||0; stage.hidden=false;
-    video.pause(); video.removeAttribute("src"); dropTube();
-    screen.hidden=!!id; full.hidden=!!id;
-    // The watermark is deliberately outside the video/iframe so it overlays either source.
-    stamp.textContent=identity(user);
-    unmark?.(); unmark=null;
+    video.pause(); video.removeAttribute("src"); dropTube(); screen.hidden=!!id; full.hidden=!!id; unmark?.(); unmark=id?null:watermark(screen,identity(user));
     reader.replaceChildren(); finished.replaceChildren(); rates(ALL);
     if(id){ const mine=token; loadApi().then(()=>{ if(mine!==token) return;
         yt=new YT.Player(el("div",null,el("div",null,tube,"player")),{ videoId:id, width:"100%", height:"100%", host:"https://www.youtube-nocookie.com",
-          playerVars:{controls:0,disablekb:1,fs:0,iv_load_policy:3,rel:0,playsinline:1,origin:location.origin,start:progress[l.id]?.done?0:pos,autoplay:start?1:0},
+          playerVars:{controls:0,disablekb:1,fs:0,iv_load_policy:3,rel:0,playsinline:1,start:progress[l.id]?.done?0:pos,autoplay:start?1:0},
           events:{ onReady:()=>{ ytReady=true; rates(yt.getAvailablePlaybackRates()); yt.setPlaybackRate(+speed.value); },
             onStateChange:e=>{ if(e.data===0){ save(true); if(at<lectures.length-1) play(at+1); else { dropTube(); el("p","Lecture finished.",finished); el("button","Replay",finished).onclick=()=>{ progress[l.id].position=0; play(at); }; } } else if(e.data===2) save(); },
             onError:()=>info.textContent="This video could not be played." } });
       }).catch(()=>info.textContent="Could not load the player. Check your internet."); }
-    else { video.src=l.url;
+    else { const mine=token;
+      const link=async()=>{ if(!l.url.startsWith("b2:")) return l.url;
+        const r=await fetch("/api/video",{method:"POST",headers:{Authorization:"Bearer "+await user.getIdToken(),"Content-Type":"application/json"},body:JSON.stringify({id:l.id})});
+        const d=await r.json(); if(!r.ok) throw Error(d.error); return d.url; };
+      const load=()=>link().then(u=>{ if(mine===token) video.src=u; }).catch(e=>{ info.textContent=e.message; });
+      let retried=false;
+      video.onerror=()=>{ if(mine!==token || !video.getAttribute("src")) return;
+        if(l.url.startsWith("b2:") && !retried){ retried=true; save(); load(); }
+        else info.textContent="This video could not be played. Check your internet and tap the lecture again."; };
+      load();
       video.onloadedmetadata=()=>{ if(pos && pos<video.duration-5) video.currentTime=pos; video.playbackRate=rate; if(start) video.play().catch(()=>{}); }; }
     draw();
   }
@@ -81,7 +83,7 @@ export function openCourse(box, batch, { F, db, user }, demo=false){
   video.onpause=()=>{ if(!video.ended) save(); };
   video.onended=()=>{ save(true); play(at+1); };
   video.onerror=()=>{ if(video.getAttribute("src")) info.textContent="This video could not be played. Check your internet and tap the lecture again."; };
-  stops.push(()=>{ unmark?.(); save(); clearInterval(timer); clearInterval(refresh); video.pause(); dropTube(); stamp.remove(); });
+  stops.push(()=>{ unmark?.(); save(); clearInterval(timer); clearInterval(refresh); video.pause(); dropTube(); });
 
   const q=(n,...w)=>F.query(F.collection(db,n),...w);
   F.getDoc(F.doc(db,"users",user.uid)).then(d=>{ user.phone=d.data()?.mobile; }).catch(()=>{});

@@ -31,6 +31,7 @@ function draw(){
     el("strong",b.name,c);
     el("div",`${b.category} · ${b.access==="paid"?"₹"+b.price:"Free"} · ${b.validityDays} days · ${b.published?"Published":"Draft"} · ${enrolls.filter(e=>e.batchId===b.id&&e.status==="active").length} enrolled`,c);
     button("Edit",c,()=>{ for(const k of ["id","name","description","category","access","price","validityDays"]) form.elements[k].value=b[k];
+      form.elements.mrp.value=b.mrp||0;
       form.elements.published.checked=b.published; $("#ftitle").textContent="Edit: "+b.name; form.scrollIntoView(); });
     button(b.published?"Unpublish":"Publish",c,()=>fs.updateDoc(fs.doc(db,"batches",b.id),{published:!b.published}));
     button("Delete",c,async()=>{ if(!confirm(`Delete "${b.name}" and its enrollments? This cannot be undone.`)) return;
@@ -203,7 +204,7 @@ form.onsubmit=e=>{ e.preventDefault(); run(async()=>{
   const f=form.elements, paid=f.access.value==="paid";
   if(paid && !(+f.price.value>0)) throw Error("Enter a price for a paid batch.");
   const data={ name:f.namedItem("name").value.trim(), description:f.description.value.trim(), category:f.category.value, access:f.access.value,
-    price:paid?+f.price.value:0, validityDays:+f.validityDays.value, published:f.published.checked, updatedAt:fs.serverTimestamp() };
+    price:paid?+f.price.value:0, mrp:paid?+f.mrp.value:0, validityDays:+f.validityDays.value, published:f.published.checked, updatedAt:fs.serverTimestamp() };
   if(f.file.files[0]) data.thumbnail=await shrink(f.file.files[0],640);
   else if(f.link.value) data.thumbnail=f.link.value;
   out.textContent="Saving…";

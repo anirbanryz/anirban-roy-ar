@@ -3,12 +3,12 @@ let timer, run=0;
 export function stopTests(){ clearInterval(timer); timer=null; run++; }
 const btn=(t,p,fn,cls="btn")=>{ const b=el("button",t,p,cls); b.onclick=fn; return b; };
 
-export async function openTests(box, batchIds, ctx){
+export async function openTests(box, batchIds, ctx, kind){
   stopTests(); const { F, db, user }=ctx, mine=run, att=id=>F.doc(db,"attempts",user.uid+"_"+id);
   el("p","Loading tests…",box);
   try{
     let tests=[];
-    for(const bid of ["",...batchIds]){ const s=await F.getDocs(F.query(F.collection(db,"tests"),F.where("published","==",true),F.where("batchId","==",bid))); tests.push(...s.docs.map(d=>({id:d.id,...d.data()}))); }
+    for(const bid of kind==="free"?[""]:kind==="paid"?batchIds:["",...batchIds]){ const s=await F.getDocs(F.query(F.collection(db,"tests"),F.where("published","==",true),F.where("batchId","==",bid))); tests.push(...s.docs.map(d=>({id:d.id,...d.data()}))); }
     const tries=await Promise.all(tests.map(async t=>(await F.getDoc(att(t.id))).data()));
     if(mine!==run) return; box.replaceChildren(); el("h3","Mock tests",box);
     if(!tests.length) el("p","No tests are available for you yet.",box);

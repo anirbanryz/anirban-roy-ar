@@ -10,7 +10,7 @@ $("#greet").textContent = h>=5&&h<12 ? "Good Morning" : h>=12&&h<17 ? "Good Afte
 
 const pages = { learning:["My Courses",""], tests:["Tests",""],
   downloads:["Downloads",""], profile:["Profile",""],
-  batch:["Batch",""], notifications:["Notifications",""] };
+  batch:["Batch",""], courses:["Courses",""], live:["Live classes",""], notifications:["Notifications",""] };
 function route(){
   const key = location.hash.slice(1).split("-")[0], p = pages[key];
   $("#profileBox").hidden = key!=="profile";
@@ -31,7 +31,7 @@ function show(key){
   const box=$("#content"), id=decodeURIComponent(location.hash.slice(7));
   if(key==="batch" && box.dataset.id===id && box.contains(document.activeElement) && document.activeElement.tagName==="INPUT") return;
   if(key==="batch" && box.dataset.playing===id && (active(id)||box.dataset.demo)) return;
-  const ids=mine.filter(e=>active(e.batchId)).map(e=>e.batchId), mark="t"+ids.join();
+  const ids=mine.filter(e=>active(e.batchId)).map(e=>e.batchId), kind=location.hash.split("-")[1]||"", mark="t"+kind+ids.join();
   if(key==="tests" && box.dataset.tests && (box.dataset.tests===mark || box.querySelector(".clock"))) return;
   const dmark="d"+ids.join()+"|"+batches.length;
   if(key==="downloads" && box.dataset.downloads && (box.dataset.downloads===dmark || box.querySelector(".reader"))) return;
@@ -46,18 +46,26 @@ function show(key){
     if(!news.length) el("p","No notifications yet.",box);
     news.forEach(n=>{ const c=el("div",null,box,"card"); el("strong",n.title,c); el("p",n.message,c); el("small",n.createdAt?.toDate?.().toLocaleString("en-IN")||"",c); });
   }
-  if(key==="tests" && user){ box.dataset.tests=mark; openTests(box,ids,{F,db,user}); }
+  if(key==="tests" && user){ box.dataset.tests=mark; openTests(box,ids,{F,db,user},kind); }
   if(key==="downloads" && user){ box.dataset.downloads=dmark; openDownloads(box,batches,ids,{F,db,user}); }
-  if(key==="learning"){
+  featured();
+  if(key==="courses"){
+    const list=batches.filter(b=>kind==="paid"?b.access==="paid":kind==="free"?b.access!=="paid":true);
+    if(kind==="demo") el("p","Open a batch and tap “Watch free demo”.",box);
+    if(!list.length) el("p","No batches here yet.",box); list.forEach(b=>batchCard(b,box));
+  }
+  if(key==="learning"||key==="live"){
     const now=Date.now(), when=c=>c.start.toMillis(), over=c=>now>when(c)+c.minutes*60000;
     const all=Object.values(live).flat(), next=all.filter(c=>!over(c)).sort((a,b)=>when(a)-when(b)), past=all.filter(c=>over(c)&&c.recording).sort((a,b)=>when(b)-when(a));
     const safe=u=>/^https:\/\//.test(u||"");
-    if(next.length||past.length) el("h3","Live classes",box);
+    if(next.length||past.length) el("h3","Live classes",box); else if(key==="live") el("p","No live class is scheduled.",box);
     [...next,...past].forEach(c=>{ const d=el("div",null,box,"card"), m=Math.ceil((when(c)-now)/60000); el("strong",c.title,d);
       el("div",new Date(when(c)).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"}),d);
       el("div",over(c)?"Recording":m<=0?"🔴 Class time now":`Starts in ${m>1440?Math.floor(m/1440)+" days":m>60?Math.floor(m/60)+" h "+m%60+" min":m+" min"}`,d);
       const url=over(c)?c.recording:m<=10?c.link:""; if(safe(url)){ const a=el("a",over(c)?"Watch recording":"Join class",d,"btn"); a.href=url; a.target="_blank"; a.rel="noopener"; }
       else if(!over(c)) el("small","The join button appears 10 minutes before class.",d); });
+  }
+  if(key==="learning"){
     el("h3","My batches",box);
     const list=batches.filter(b=>mine.some(e=>e.batchId===b.id));
     if(!list.length) el("p","You have not joined a batch yet. Open a batch from Home.",box);
@@ -93,9 +101,17 @@ function show(key){
     catch(x){ btn.disabled=false; alert("Could not submit: "+x.message); }
   };
 }
+function batchCard(b,parent){
+  const a=el("a",null,parent,"card"); a.href="#batch-"+b.id; pic(b.thumbnail,a); el("h3",b.name,a);
+  const row=el("div",null,a,"price");
+  el("b",b.access==="paid"?"₹"+b.price:"Free",row);
+  if(b.access==="paid" && b.mrp>b.price){ el("s","₹"+b.mrp,row); el("span",Math.round((1-b.price/b.mrp)*100)+"% off",row,"off"); }
+  el("small","Validity: "+b.validityDays+" days",a); el("span",active(b.id)?"Continue learning":"View batch",a,"btn");
+}
+function featured(){ const f=$("#featured"); f.replaceChildren(); batches.forEach(b=>batchCard(b,f)); }
 const slides=()=>render(banners.length?banners:batches.map(b=>({title:b.name,subtitle:b.access==="paid"?"₹"+b.price:"Free",imageUrl:b.thumbnail,batchId:b.id})));
 route();
-setInterval(()=>{ if(location.hash==="#learning") route(); },30000);
+setInterval(()=>{ if(["#learning","#live"].includes(location.hash)) route(); },30000);
 
 const track=$("#track"), dots=$("#dots"); let index=0, pausedUntil=0;
 function render(banners){
