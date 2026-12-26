@@ -44,6 +44,25 @@ service cloud.firestore {
       allow update: if isAdmin() || (resource.data.status == 'rejected' && validPayment(id));
       allow delete: if isAdmin();
     }
+    function enrolled(batchId) {
+      return signedIn() && exists(/databases/$(db)/documents/enrollments/$(request.auth.uid + '_' + batchId))
+        && get(/databases/$(db)/documents/enrollments/$(request.auth.uid + '_' + batchId)).data.status == 'active'
+        && get(/databases/$(db)/documents/enrollments/$(request.auth.uid + '_' + batchId)).data.expiresAt > request.time;
+    }
+    match /lectures/{id} {
+      allow read: if isAdmin() || (resource.data.published == true && enrolled(resource.data.batchId));
+      allow create, update, delete: if isAdmin();
+    }
+    match /progress/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.lectureId;
+    }
+    match /announcements/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.published == true
+        && (resource.data.batchId == '' || enrolled(resource.data.batchId)));
+      allow create, update, delete: if isAdmin();
+    }
     match /settings/payment {
       allow read: if signedIn();
       allow write: if isAdmin();

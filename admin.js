@@ -4,7 +4,7 @@ const { initializeApp } = await import(v+"app.js");
 const au = await import(v+"auth.js"), fs = await import(v+"firestore.js");
 const app = initializeApp(firebaseConfig), db = fs.getFirestore(app);
 const $ = s => document.querySelector(s), form = $("#bform"), out = form.querySelector("output");
-let batches=[], students=[], enrolls=[], banners=[], payments=[];
+let batches=[], students=[], enrolls=[], banners=[], payments=[], lectures=[], notices=[];
 
 const el = (tag, text, parent, cls) => { const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
 const run = async fn => { try { await fn(); } catch(x){ console.error(x); alert("Could not save: "+x.message); } };
@@ -19,7 +19,7 @@ addEventListener("hashchange",route); route();
 
 function draw(){
   const stats=$("#stats"); stats.replaceChildren();
-  for(const [n,t] of [[students.length,"Registered accounts"],[batches.filter(b=>b.published).length,"Published batches"],["—","Videos (Phase 5)"],["—","Mock tests (Phase 6)"],["—","PDFs (Phase 7)"]]){
+  for(const [n,t] of [[students.length,"Registered accounts"],[batches.filter(b=>b.published).length,"Published batches"],[lectures.length,"Video lectures"],["—","Mock tests (Phase 6)"],["—","PDFs (Phase 7)"]]){
     const c=el("div",null,stats,"card"); el("strong",n,c); el("span",t,c); }
   const recent=$("#recent"); recent.replaceChildren();
   [...students].sort((a,b)=>(b.termsAcceptedAt?.seconds||0)-(a.termsAcceptedAt?.seconds||0)).slice(0,5).forEach(s=>el("div",s.name+" · "+s.email,recent,"card"));
@@ -40,7 +40,38 @@ function draw(){
   drawStudents(); drawMore();
 }
 const nf=$("#nform"), sf=$("#sform");
+function drawLectures(){
+  const sel=lf.elements.batchId, keep=sel.value; sel.replaceChildren(); batches.forEach(b=>{ el("option",b.name,sel).value=b.id; }); if(keep) sel.value=keep;
+  const list=$("#llist"); list.replaceChildren();
+  [...lectures].sort((a,b)=>a.batchId.localeCompare(b.batchId)||a.subject.localeCompare(b.subject)||a.chapter.localeCompare(b.chapter)||a.order-b.order).forEach(l=>{
+    const c=el("div",null,list,"card"); el("strong",l.title,c);
+    el("div",`${batches.find(b=>b.id===l.batchId)?.name||"Deleted batch"} · ${l.subject} · ${l.chapter} · #${l.order} · ${l.published?"Published":"Draft"}`,c);
+    const a=el("a","Preview video ",c); a.href=l.url; a.target="_blank"; a.rel="noopener";
+    button("Edit",c,()=>{ for(const k of ["id","batchId","subject","chapter","title","description","url","order"]) lf.elements.namedItem(k).value=l[k]; lf.elements.published.checked=l.published; lf.scrollIntoView(); });
+    button(l.published?"Unpublish":"Publish",c,()=>fs.updateDoc(fs.doc(db,"lectures",l.id),{published:!l.published}));
+    button("Delete",c,async()=>{ if(confirm("Delete this lecture?")) await fs.deleteDoc(fs.doc(db,"lectures",l.id)); });
+  });
+}
+const lf=$("#lform");
+lf.onreset=()=>lf.elements.namedItem("id").value="";
+lf.onsubmit=e=>{ e.preventDefault(); run(async()=>{ const v=k=>lf.elements.namedItem(k).value.trim(), id=v("id");
+  const data={batchId:v("batchId"),subject:v("subject"),chapter:v("chapter"),title:v("title"),description:v("description"),url:v("url"),order:+v("order"),published:lf.elements.published.checked};
+  if(id) await fs.updateDoc(fs.doc(db,"lectures",id),data); else await fs.addDoc(fs.collection(db,"lectures"),data);
+  lf.elements.namedItem("title").value=""; lf.elements.namedItem("url").value=""; lf.elements.namedItem("id").value=""; lf.elements.order.value=data.order+1; alert("Lecture saved."); }); };
+const af=$("#aform");
+af.onsubmit=e=>{ e.preventDefault(); run(async()=>{ const v=k=>af.elements.namedItem(k).value.trim();
+  await fs.addDoc(fs.collection(db,"announcements"),{batchId:v("batchId"),title:v("title"),message:v("message"),published:true,createdAt:fs.serverTimestamp()});
+  af.reset(); alert("Notification sent."); }); };
+function drawNotices(){
+  const sel=af.elements.batchId, keep=sel.value; sel.replaceChildren(); el("option","All students",sel).value=""; batches.forEach(b=>{ el("option",b.name,sel).value=b.id; }); sel.value=keep;
+  const list=$("#alist"); list.replaceChildren();
+  [...notices].sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0)).forEach(n=>{ const c=el("div",null,list,"card"); el("strong",n.title,c); el("div",n.message,c);
+    el("small",n.batchId?batches.find(b=>b.id===n.batchId)?.name||"Deleted batch":"All students",c); el("br",null,c);
+    button("Delete",c,async()=>{ if(confirm("Delete this notification?")) await fs.deleteDoc(fs.doc(db,"announcements",n.id)); }); });
+}
 function drawMore(){
+  drawNotices();
+  drawLectures();
   const sel=nf.elements.batchId, keep=sel.value; sel.replaceChildren(); batches.forEach(b=>{ el("option",b.name,sel).value=b.id; }); if(keep) sel.value=keep;
   const nl=$("#nlist"); nl.replaceChildren();
   [...banners].sort((a,b)=>a.order-b.order).forEach(n=>{ const c=el("div",null,nl,"card"); if(n.imageUrl){ const i=el("img",null,c); i.src=n.imageUrl; i.alt=""; }
@@ -115,6 +146,6 @@ au.onAuthStateChanged(au.getAuth(app), async u=>{
   const watch=(name,set)=>stops.push(fs.onSnapshot(fs.collection(db,name),s=>{ set(s.docs.map(d=>({id:d.id,...d.data()}))); draw(); },
     x=>{ console.error(x); alert("Could not load "+name+". Publish the new firestore.rules."); }));
   watch("batches",d=>batches=d); watch("users",d=>students=d); watch("enrollments",d=>enrolls=d);
-  watch("banners",d=>banners=d); watch("payments",d=>payments=d);
+  watch("banners",d=>banners=d); watch("announcements",d=>notices=d); watch("lectures",d=>lectures=d); watch("payments",d=>payments=d);
   fs.getDoc(fs.doc(db,"settings","payment")).then(d=>{ const p=d.data?.(); if(p){ sf.elements.upiId.value=p.upiId; sf.elements.payee.value=p.payee; } });
 });

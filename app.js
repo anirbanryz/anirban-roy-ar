@@ -1,5 +1,6 @@
 import { firebaseConfig } from "./firebase-config.js";
 import { initAuth } from "./auth.js";
+import { openCourse, stopPlayer } from "./player.js";
 const $ = s => document.querySelector(s);
 
 const h = new Date().getHours();
@@ -7,7 +8,7 @@ $("#greet").textContent = h>=5&&h<12 ? "Good Morning" : h>=12&&h<17 ? "Good Afte
 
 const pages = { learning:["My Courses",""], tests:["Tests","Published tests will appear here."],
   downloads:["Downloads","Your study materials will appear here."], profile:["Profile",""],
-  batch:["Batch",""], notifications:["Notifications","No notifications yet."] };
+  batch:["Batch",""], notifications:["Notifications",""] };
 function route(){
   const key = location.hash.slice(1).split("-")[0], p = pages[key];
   $("#profileBox").hidden = key!=="profile";
@@ -20,14 +21,24 @@ addEventListener("hashchange",route);
 $("#bell").onclick = () => location.hash="notifications";
 $("#me").onclick = () => { $("#menu").hidden=!$("#menu").hidden; $("#me").setAttribute("aria-expanded",!$("#menu").hidden); };
 
-let F, db, user, pay, batches=[], mine=[], payments=[], banners=[];
+let F, db, user, pay, batches=[], mine=[], payments=[], banners=[], notes={};
 const el=(tag,text,parent,cls)=>{ const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
 const pic=(src,parent)=>{ if(src){ const i=el("img",null,parent); i.src=src; i.alt=""; } };
 const active=id=>mine.some(e=>e.batchId===id&&e.status==="active"&&e.expiresAt.toMillis()>Date.now());
 function show(key){
   const box=$("#content"), id=decodeURIComponent(location.hash.slice(7));
   if(key==="batch" && box.dataset.id===id && box.contains(document.activeElement) && document.activeElement.tagName==="INPUT") return;
+  if(key==="batch" && box.dataset.playing===id && active(id)) return;
+  stopPlayer(); box.dataset.playing="";
   box.replaceChildren(); box.dataset.id=key==="batch"?id:"";
+  const news=Object.values(notes).flat().sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+  const newest=news[0]?.createdAt?.seconds||0;
+  if(key==="notifications") localStorage.setItem("seen",newest);
+  $("#bell").classList.toggle("new",newest>+(localStorage.getItem("seen")||0));
+  if(key==="notifications"){
+    if(!news.length) el("p","No notifications yet.",box);
+    news.forEach(n=>{ const c=el("div",null,box,"card"); el("strong",n.title,c); el("p",n.message,c); el("small",n.createdAt?.toDate?.().toLocaleString("en-IN")||"",c); });
+  }
   if(key==="learning"){
     const list=batches.filter(b=>mine.some(e=>e.batchId===b.id));
     if(!list.length) el("p","You have not joined a batch yet. Open a batch from Home.",box);
@@ -38,7 +49,7 @@ function show(key){
   const b=batches.find(x=>x.id===id); if(!b){ el("p","This batch is not available.",box); return; }
   const c=el("div",null,box,"card"); pic(b.thumbnail,c); el("h3",b.name,c); el("p",b.description,c);
   el("p",`${b.category} · ${b.access==="paid"?"₹"+b.price:"Free"} · ${b.validityDays} days`,c);
-  if(active(id)){ el("p","✅ You are enrolled. Video lectures will be added in the next phase.",c); return; }
+  if(active(id)){ box.replaceChildren(); box.dataset.playing=id; openCourse(box,b,{F,db,user}); return; }
   if(mine.some(e=>e.batchId===id)){ el("p","Your access is paused or expired. Please contact the institute.",c); return; }
   const eid=user.uid+"_"+id;
   if(b.access!=="paid"){ const btn=el("button","Join free batch",c,"btn");
@@ -98,11 +109,15 @@ if(firebaseConfig.projectId) (async()=>{
   const docs=sn=>sn.docs.map(d=>({id:d.id,...d.data()})), err=e=>console.error(e);
   let stops=[];
   au.onAuthStateChanged(au.getAuth(app), u=>{
-    stops.forEach(f=>f()); stops=[]; user=u; if(!u) return;
+    stops.forEach(f=>f()); stops=[]; stopPlayer(); $("#content").dataset.playing=""; user=u; if(!u) return;
     const on=(q,fn)=>stops.push(fs.onSnapshot(q,sn=>{ fn(sn); route(); },err));
     const q=(n,field,val)=>fs.query(fs.collection(db,n),fs.where(field,"==",val));
     on(q("batches","published",true),sn=>{ batches=docs(sn); slides(); });
-    on(q("enrollments","uid",u.uid),sn=>mine=docs(sn));
+    notes={}; const heard=new Set();
+    const listen=bid=>{ if(heard.has(bid)) return; heard.add(bid);
+      stops.push(fs.onSnapshot(fs.query(fs.collection(db,"announcements"),fs.where("published","==",true),fs.where("batchId","==",bid)),sn=>{ notes[bid]=docs(sn); route(); },err)); };
+    listen("");
+    on(q("enrollments","uid",u.uid),sn=>{ mine=docs(sn); mine.filter(e=>active(e.batchId)).forEach(e=>listen(e.batchId)); });
     on(q("payments","uid",u.uid),sn=>payments=docs(sn));
     on(fs.doc(db,"settings","payment"),sn=>pay=sn.data());
     on(q("banners","published",true),sn=>{ const now=Date.now();

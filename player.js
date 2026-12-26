@@ -1,0 +1,66 @@
+const el=(tag,text,parent,cls)=>{ const e=document.createElement(tag); if(text!=null) e.textContent=text; if(cls) e.className=cls; parent?.append(e); return e; };
+let stops=[], api;
+const ytId=u=>(u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|live\/|shorts\/|embed\/))([\w-]{11})/)||[])[1];
+const loadApi=()=>api||(api=new Promise((ok,no)=>{ if(window.YT?.Player) return ok(); window.onYouTubeIframeAPIReady=ok;
+  const t=document.createElement("script"); t.src="https://www.youtube.com/iframe_api"; t.onerror=()=>{ api=null; no(); }; document.head.append(t); }));
+export function stopPlayer(){ const s=stops; stops=[]; s.forEach(f=>f()); }
+
+export function openCourse(box, batch, { F, db, user }){
+  stopPlayer();
+  el("h3",batch.name,box);
+  const stage=el("div",null,box), info=el("p","Loading lectures…",box), list=el("div",null,box);
+  const video=el("video",null,stage,"player"); video.controls=true; video.playsInline=true; video.preload="metadata"; video.setAttribute("controlslist","nodownload"); stage.hidden=true;
+  const tube=el("div",null,stage), bar=el("div",null,stage,"bar"), prev=el("button","◀ Previous",bar), speed=el("select",null,bar), next=el("button","Next ▶",bar);
+  speed.ariaLabel="Playback speed"; [0.5,0.75,1,1.25,1.5,1.75,2].forEach(v=>{ const o=el("option",v+"x",speed); o.value=v; }); speed.value=1;
+  let yt=null, ytReady=false, token=0;
+  speed.onchange=()=>{ video.playbackRate=+speed.value; if(ytReady) yt.setPlaybackRate(+speed.value); };
+  let lectures=[], progress={}, at=-1, saved=0, ready=false;
+  const current=()=>lectures[at];
+  const time=()=>ytReady?yt.getCurrentTime():video.currentTime, length=()=>ytReady?yt.getDuration():video.duration;
+  const save=(done)=>{ const l=current(); if(!l || !(time()>0)) return;
+    const p={uid:user.uid,batchId:batch.id,lectureId:l.id,position:Math.floor(time()),done:!!(done||progress[l.id]?.done||time()>length()*.9)};
+    progress[l.id]=p; saved=Date.now(); draw();
+    F.setDoc(F.doc(db,"progress",user.uid+"_"+l.id),p).catch(e=>console.error(e)); };
+  const dropTube=()=>{ token++; ytReady=false; try{ yt?.destroy(); }catch{} yt=null; tube.replaceChildren(); };
+  function play(i, start=true){
+    if(i<0||i>=lectures.length) return; if(at>=0) save();
+    at=i; const l=current(), id=ytId(l.url), pos=progress[l.id]?.position||0; stage.hidden=false;
+    video.pause(); video.removeAttribute("src"); dropTube(); video.hidden=!!id;
+    if(id){ const mine=token; loadApi().then(()=>{ if(mine!==token) return;
+        yt=new YT.Player(el("div",null,el("div",null,tube,"player")),{ videoId:id, width:"100%", height:"100%", host:"https://www.youtube-nocookie.com",
+          playerVars:{rel:0,playsinline:1,start:progress[l.id]?.done?0:pos,autoplay:start?1:0},
+          events:{ onReady:()=>{ ytReady=true; yt.setPlaybackRate(+speed.value); },
+            onStateChange:e=>{ if(e.data===0){ save(true); play(at+1); } else if(e.data===2) save(); },
+            onError:()=>info.textContent="This video could not be played." } });
+      }).catch(()=>info.textContent="Could not load the player. Check your internet."); }
+    else { video.src=l.url;
+      video.onloadedmetadata=()=>{ if(pos && pos<video.duration-5) video.currentTime=pos; video.playbackRate=+speed.value; if(start) video.play().catch(()=>{}); }; }
+    draw();
+  }
+  const timer=setInterval(()=>{ if(ytReady && yt.getPlayerState()===1 && Date.now()-saved>15000) save(); },2000);
+  function draw(){
+    list.replaceChildren(); const done=lectures.filter(l=>progress[l.id]?.done).length;
+    info.textContent=lectures.length?`${done} of ${lectures.length} lectures completed`:"No lectures have been published yet.";
+    let group="";
+    lectures.forEach((l,i)=>{ const g=l.subject+" · "+l.chapter; if(g!==group){ group=g; el("h4",g,list); }
+      const b=el("button",`${progress[l.id]?.done?"✅":i===at?"▶":"○"} ${l.title}`,list,"card lecture"); b.onclick=()=>play(i);
+      if(i===at && l.description) el("p",l.description,list); });
+    prev.disabled=at<=0; next.disabled=at>=lectures.length-1;
+  }
+  prev.onclick=()=>play(at-1); next.onclick=()=>play(at+1);
+  video.ontimeupdate=()=>{ if(Date.now()-saved>15000) save(); };
+  video.onpause=()=>{ if(!video.ended) save(); };
+  video.onended=()=>{ save(true); play(at+1); };
+  video.onerror=()=>{ if(video.getAttribute("src")) info.textContent="This video could not be played. Check your internet and tap the lecture again."; };
+  stops.push(()=>{ save(); clearInterval(timer); video.pause(); dropTube(); });
+
+  const q=(n,...w)=>F.query(F.collection(db,n),...w);
+  F.getDocs(q("progress",F.where("uid","==",user.uid))).then(s=>{ s.docs.forEach(d=>progress[d.data().lectureId]=d.data()); }).catch(e=>console.error(e)).finally(()=>{
+    stops.push(F.onSnapshot(q("lectures",F.where("batchId","==",batch.id),F.where("published","==",true)), s=>{
+      const playing=current()?.id;
+      lectures=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.subject.localeCompare(b.subject)||a.chapter.localeCompare(b.chapter)||a.order-b.order);
+      at=lectures.findIndex(l=>l.id===playing); draw();
+      if(!ready && lectures.length){ ready=true; const i=lectures.findIndex(l=>!progress[l.id]?.done); play(Math.max(i,0),false); }
+    }, e=>{ console.error(e); info.textContent="Could not load lectures."; }));
+  });
+}
